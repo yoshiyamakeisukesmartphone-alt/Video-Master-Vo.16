@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VideoMaster Safari版</title>
+<style>
+body{margin:0;background:#0f1724;color:#e6eef6;font-family:system-ui}
+[data-theme="light"]{background:#f5f5f5;color:#222}
+h1{text-align:center}
+button{background:#06b6d4;color:#fff;border:none;border-radius:6px;padding:6px 10px;margin:2px;cursor:pointer}
+.danger{background:#ff3b30}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,0.05);border-radius:6px;margin:4px 0;padding:4px}
+.name{flex:1;cursor:grab}
+video{width:100%;margin-top:8px;border-radius:6px}
+.panel{padding:10px;margin:10px;background:#0b1220;border-radius:8px}
+[data-theme="light"] .panel{background:#fff}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+</head>
+<body>
+<h1>🎧 VideoMaster</h1>
+<div style="text-align:center"><button id="themeToggle">🌗テーマ切替</button></div>
+
+<div class="panel">
+  <h3>プレイリスト</h3>
+  <ul id="playlistList"></ul>
+  <button id="addPlaylist">＋新規</button>
+</div>
+
+<div class="panel">
+  <h3>ファイル</h3>
+  <ul id="fileList"></ul>
+  <input id="fileInput" type="file" accept="audio/*" multiple>
+</div>
+
+<div class="panel">
+  <video id="player" controls playsinline webkit-playsinline></video><br>
+  <button id="prevBtn">⏮</button>
+  <button id="playBtn">▶</button>
+  <button id="pauseBtn">⏸</button>
+  <button id="nextBtn">⏭</button>
+  <button id="loopBtn">🔁ループ:オン</button>
+</div>
+
+<script>
+let playlists=[],currentPlaylist=null,currentIndex=0,loopMode=true;
+const player=document.getElementById('player');
+document.getElementById('themeToggle').onclick=()=>{
+ const t=document.body.dataset.theme==='light'?'dark':'light';
+ document.body.dataset.theme=t;localStorage.setItem('theme',t);
+};
+const stored=localStorage.getItem('theme');if(stored)document.body.dataset.theme=stored;
+
+document.getElementById('addPlaylist').onclick=()=>{
+ const n=prompt('プレイリスト名');if(!n)return;
+ playlists.push({name:n,files:[]});renderPlaylists();
+};
+function renderPlaylists(){
+ const ul=document.getElementById('playlistList');ul.innerHTML='';
+ playlists.forEach(p=>{
+  const li=document.createElement('li');
+  const span=document.createElement('span');span.textContent=p.name;span.className='name';
+  span.onclick=()=>{currentPlaylist=p.name;renderFiles();};
+  const del=document.createElement('button');del.textContent='×';del.className='danger';
+  del.onclick=()=>{playlists=playlists.filter(x=>x!==p);renderPlaylists();};
+  li.append(span,del);ul.append(li);
+ });
+}
+function renderFiles(){
+ const ul=document.getElementById('fileList');ul.innerHTML='';
+ const pl=playlists.find(x=>x.name===currentPlaylist);
+ if(!pl)return;
+ pl.files.forEach((f,i)=>{
+  const li=document.createElement('li');
+  const span=document.createElement('span');span.textContent=f.name;span.className='name';
+  span.onclick=()=>{currentIndex=i;play();};
+  const del=document.createElement('button');del.textContent='×';del.className='danger';
+  del.onclick=()=>{pl.files.splice(i,1);renderFiles();};
+  li.append(span,del);ul.append(li);
+ });
+ if(window.fileSortable)window.fileSortable.destroy();
+ window.fileSortable=Sortable.create(document.getElementById('fileList'),{
+  animation:150,handle:'.name',
+  onEnd:e=>{
+    const pl=playlists.find(x=>x.name===currentPlaylist);
+    if(!pl)return;
+    const [moved]=pl.files.splice(e.oldIndex,1);
+    pl.files.splice(e.newIndex,0,moved);
+    renderFiles();
+  }
+ });
+}
+document.getElementById('fileInput').onchange=async e=>{
+ const files=[...e.target.files];
+ if(!currentPlaylist){alert('プレイリストを選択');return;}
+ const pl=playlists.find(x=>x.name===currentPlaylist);
+ for(const f of files){
+  const d=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f);});
+  pl.files.push({name:f.name,data:d});
+ }
+ renderFiles();
+};
+function play(){
+ const pl=playlists.find(x=>x.name===currentPlaylist);
+ if(!pl)return;
+ const f=pl.files[currentIndex];if(!f)return;
+ player.src=f.data;player.play();
+ if('mediaSession' in navigator){
+  navigator.mediaSession.metadata=new MediaMetadata({title:f.name,artist:currentPlaylist});
+ }
+}
+player.onended=()=>{
+ const pl=playlists.find(x=>x.name===currentPlaylist);
+ if(!pl||!pl.files.length)return;
+ if(currentIndex<pl.files.length-1)currentIndex++;
+ else if(loopMode)currentIndex=0;
+ else return;
+ play();
+};
+document.getElementById('playBtn').onclick=()=>player.play();
+document.getElementById('pauseBtn').onclick=()=>player.pause();
+document.getElementById('nextBtn').onclick=()=>{currentIndex++;play();};
+document.getElementById('prevBtn').onclick=()=>{currentIndex=Math.max(0,currentIndex-1);play();};
+document.getElementById('loopBtn').onclick=()=>{loopMode=!loopMode;document.getElementById('loopBtn').textContent=`🔁ループ:${loopMode?'オン':'オフ'}`;};
+</script>
+</body>
+</html>
